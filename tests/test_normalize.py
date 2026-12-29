@@ -1,3 +1,5 @@
+from itertools import product
+from pathlib import Path
 import unittest
 
 from vazheyab.normalize import (
@@ -20,6 +22,52 @@ ZWJ, LRM, RLM = "\u200d", "\u200e", "\u200f"
 
 
 class NormalizeTests(unittest.TestCase):
+    def test_mixed_edges(self):
+        edge = ZWNJ + " \t" + ZWNJ + "\n"
+        self.assertEqual(normalize_word(edge + "كتاب" + edge), "کتاب")
+        self.assertEqual(normalize_prefix(edge), "")
+        self.assertEqual(normalize_word(edge), "")
+
+    def test_prefix_attachment(self):
+        self.assertEqual(normalize_prefix("می " + ZWNJ), "می")
+        self.assertEqual(normalize_prefix("می" + ZWNJ + " " + ZWNJ), "می" + ZWNJ)
+
+    def test_mixed_edges_idempotent(self):
+        edges = ["".join(p) for p in product(["", " ", "\t", ZWNJ], repeat=3)]
+        for left in set(edges):
+            for right in set(edges):
+                raw = left + "مي" + ZWNJ * 2 + "روم" + right
+                for normalize in (normalize_word, normalize_prefix):
+                    once = normalize(raw)
+                    self.assertEqual(normalize(once), once, repr(raw))
+
+    def test_recompose_after_removing_zwj(self):
+        raw = "e" + ZWJ + "\u0301"
+        for normalize in (normalize_text, normalize_word, normalize_prefix):
+            self.assertEqual(normalize(raw), "é")
+
+    def test_all_removed_marks(self):
+        marks = "".join(chr(code) for code in range(0x064B, 0x0660))
+        marks += "\u0670\ufeff" + ZWJ + LRM + RLM + TATWEEL
+        self.assertEqual(normalize_text("ک" + marks + "تاب"), "کتاب")
+
+    def test_internal_space_not_joined(self):
+        raw = "می" + ZWNJ + " روم"
+        self.assertFalse(is_valid_word(normalize_word(raw)))
+        self.assertEqual(list(tokenize(raw)), ["می", "روم"])
+
+    def test_length_after_cleanup(self):
+        raw = "ب" * 62 + ZWNJ * 4 + "ت"
+        self.assertTrue(is_valid_word(normalize_word(raw)))
+        self.assertFalse(is_valid_word(normalize_word(raw + "ث")))
+
+    def test_sample_corpus_examples(self):
+        path = Path(__file__).resolve().parents[1] / "data" / "sample_corpus.txt"
+        words = list(tokenize(path.read_text(encoding="utf-8")))
+        for word in ("می‌نویسم", "موسی", "کتاب‌ها", "محمد", "سلام", "ایران"):
+            self.assertIn(word, words)
+        self.assertTrue(all(is_valid_word(word) for word in words))
+
     def test_source_literals_are_persian_codepoints(self):
         # اگر این آزمون بشکند، حروف عربی به‌جای فارسی در آزمون‌ها تایپ شده‌اند
         self.assertEqual(ord("ک"), 0x06A9)
