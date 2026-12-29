@@ -104,20 +104,25 @@ class Trie:
         """word را با بسامد freq درج می‌کند (اگر بود، freq به بسامدش اضافه می‌شود).
 
         اگر واژه تازه بوده باشد True برمی‌گرداند.
+        مسیر واژه فقط یک بار پیمایش می‌شود.
         """
         self._check_word(word)
         if not isinstance(freq, int) or isinstance(freq, bool):
             raise TypeError("بسامد باید عدد صحیح باشد")
         if freq < 1:
             raise ValueError("بسامد باید دست‌کم ۱ باشد")
-        is_new = self.frequency(word) == 0
+
         node = self._root
-        if is_new:
-            node.words_below += 1
+        path = [node]
         for ch in word:
             node = self._child_or_create(node, ch)
-            if is_new:
-                node.words_below += 1
+            path.append(node)
+
+        is_new = node.freq == 0
+        if is_new:
+            for path_node in path:
+                path_node.words_below += 1
+
         node.freq += freq
         return is_new
 
@@ -144,25 +149,48 @@ class Trie:
         return out
 
     def delete(self, word):
-        """واژه را حذف می‌کند و گره‌های بی‌مصرف را هرس می‌کند. True اگر وجود داشت."""
-        self._check_word(word)
-        if self.frequency(word) == 0:
-            return False
-        self._delete_rec(self._root, word, 0)
-        return True
+        """واژه را حذف می‌کند و گره‌های بی‌مصرف را هرس می‌کند.
 
-    def _delete_rec(self, node, word, i):
-        node.words_below -= 1
-        if i == len(word):
-            node.freq = 0
-            return
-        child = self._find_child(node, word[i])
-        self._delete_rec(child, word, i + 1)
-        if child.words_below == 0:
-            # زیردرخت child دیگر واژه‌ای ندارد (فقط زنجیره‌ی خود واژه بود)؛
-            # فرزندانش پیش‌تر هرس شده‌اند، پس فقط خود child حذف می‌شود.
-            self._unlink_child(node, child)
-            self._node_count -= 1
+        اگر واژه وجود داشته باشد True و در غیر این صورت False برمی‌گرداند.
+        مسیر واژه فقط یک بار پیمایش می‌شود.
+        """
+        self._check_word(word)
+
+        node = self._root
+        path = [node]
+
+        # پیمایش مسیر واژه فقط یک بار
+        for ch in word:
+            node = self._find_child(node, ch)
+
+            if node is None:
+                return False
+
+            path.append(node)
+
+        # وجود داشتن مسیر به معنی وجود داشتن خود واژه نیست
+        if node.freq == 0:
+            return False
+
+        # حذف واژه
+        node.freq = 0
+
+        # به‌روزرسانی تعداد واژه‌های زیر هر گره
+        for path_node in path:
+            path_node.words_below -= 1
+
+        # هرس گره‌های بدون واژه از پایین به بالا
+        for i in range(len(path) - 1, 0, -1):
+            child = path[i]
+
+            if child.words_below == 0:
+                parent = path[i - 1]
+                self._unlink_child(parent, child)
+                self._node_count -= 1
+            else:
+                break
+
+        return True
 
     @staticmethod
     def _unlink_child(node, child):
