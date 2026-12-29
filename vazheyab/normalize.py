@@ -49,19 +49,34 @@ def normalize_text(text):
     """نرمال‌سازی نویسه‌به‌نویسه‌ی یک متن دلخواه (بدون واژه‌شکنی)."""
     _require_str(text)
     text = unicodedata.normalize("NFKC", text)
-    return "".join(_map_char(ch) for ch in text)
+    mapped = "".join(_map_char(ch) for ch in text)
+    # حذف نویسه‌های نامرئی ممکن است حرف و علامت ترکیبی را کنار هم بگذارد.
+    return unicodedata.normalize("NFKC", mapped)
 
 
-def _clean_token(token):
-    """تکرارهای نیم‌فاصله را یکی می‌کند و آن را از دو سر واژه برمی‌دارد."""
+def _clean_token(token, keep_trailing=False):
+    """فاصله و نیم‌فاصله را از دو سر واژه پاک می‌کند، نه از وسط آن."""
+    start = 0
+    end = len(token)
+    while start < end and (token[start].isspace() or token[start] == ZWNJ):
+        start += 1
+    while end > start and (token[end - 1].isspace() or token[end - 1] == ZWNJ):
+        end -= 1
+    if start == end:
+        return ""
+
+    # تنها نیم‌فاصله‌ای که مستقیم به آخرین حرف چسبیده، بخشی از پیشوند است.
+    if keep_trailing and end < len(token) and token[end] == ZWNJ:
+        end += 1
+    token = token[start:end]
     while ZWNJ + ZWNJ in token:
         token = token.replace(ZWNJ + ZWNJ, ZWNJ)
-    return token.strip(ZWNJ)
+    return token
 
 
 def normalize_word(text):
     """شکل استاندارد یک واژه (برای درج و جست‌وجو)."""
-    return _clean_token(normalize_text(text).strip())
+    return _clean_token(normalize_text(text))
 
 
 def normalize_prefix(text):
@@ -70,10 +85,7 @@ def normalize_prefix(text):
     مثل normalize_word است، با این تفاوت که یک نیم‌فاصله‌ی پایانی حفظ می‌شود
     (پیشوند «می‌» باید به «می‌روم» برسد، نه به «میوه»).
     """
-    text = normalize_text(text).strip()
-    trailing = text.endswith(ZWNJ)
-    text = _clean_token(text)
-    return text + ZWNJ if trailing and text else text
+    return _clean_token(normalize_text(text), keep_trailing=True)
 
 
 def is_valid_word(word):
