@@ -18,14 +18,24 @@ class BigramModel:
         self.pairs = Trie()
 
     def add_line(self, tokens):
-        """جفت‌های پیاپی فهرست واژه‌های یک خط را می‌شمارد."""
-        for i in range(len(tokens) - 1):
-            self.pairs.insert(tokens[i] + " " + tokens[i + 1])
+        """جفت‌های پیاپی واژه‌های یک خط را می‌شمارد."""
+        iterator = iter(tokens)
+
+        try:
+            previous = next(iterator)
+        except StopIteration:
+            return
+
+        for current in iterator:
+            self.pairs.insert(previous + " " + current)
+            previous = current
 
     def next_words(self, word, k=5):
-        """k واژه‌ی پربسامدی که بعد از word آمده‌اند: [(واژه، بسامد)]."""
+        """k واژه‌ی پربسامدی که بعد از word آمده‌اند."""
         prefix = word + " "
         top = TopK(k)
+
         for key, freq in self.pairs.items(prefix):
             top.push(key[len(prefix):], freq)
+
         return top.results()
