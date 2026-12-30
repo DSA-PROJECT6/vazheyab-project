@@ -467,6 +467,10 @@ class SuggestFuzzyTests(unittest.TestCase):
             self.e.suggest_fuzzy(None)
         with self.assertRaises(ValueError):
             self.e.suggest_fuzzy("ساخت", 3, max_dist=-1)
+        with self.assertRaises(ValueError):
+            self.e.suggest_fuzzy("ساخت", 3, max_dist="2")
+        with self.assertRaises(ValueError):
+            self.e.suggest_fuzzy("ساخت", 3, max_dist=True)
 
     def test_matches_reference_on_random_data(self):
         rng = random.Random(11)
