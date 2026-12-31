@@ -84,15 +84,17 @@ class Engine:
         گرفته می‌شوند. تعداد واژه‌های خوانده‌شده را برمی‌گرداند.
         """
         count = 0
+        track_bigrams = self.bigrams is not None
         with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
             for line in f:
-                tokens = []
+                tokens = [] if track_bigrams else None
                 for token in tokenize(line):
                     if len(token) <= MAX_WORD_LENGTH:
                         self.trie.insert(token)
-                        tokens.append(token)
-                count += len(tokens)
-                if self.bigrams is not None:
+                        count += 1
+                        if track_bigrams:
+                            tokens.append(token)
+                if track_bigrams:
                     self.bigrams.add_line(tokens)
         return count
 
@@ -124,11 +126,13 @@ class Engine:
         if not word:
             raise ValueError("واژه‌ی خالی")
         top = TopK(k)
-        seen = []  # واژه‌هایی که پیش‌تر پیدا شده‌اند (برای حذف تکراری‌ها)
+        seen = set()  # جلوگیری از جست‌وجوی دوباره و درج تکراری در O(1)
         for cand in edits1(word):
+            if not cand or cand == word or cand in seen:
+                continue
+            seen.add(cand)
             freq = self.trie.frequency(cand)
-            if freq > 0 and cand != word and cand not in seen:
-                seen.append(cand)
+            if freq > 0:
                 top.push(cand, freq)
         return top.results()
 
@@ -143,14 +147,20 @@ class Engine:
         if not word:
             raise ValueError("واژه‌ی خالی")
         found = self.trie.fuzzy(word, max_dist)
+        if max_dist == 0 or not found:
+            return []
+        by_dist = {}
+        for cand, d, freq in found:
+            if d >= 1:
+                by_dist.setdefault(d, []).append((cand, freq))
         results = []
-        for dist in range(1, max_dist + 1):
-            if len(results) == k:
+        for dist in sorted(by_dist):
+            remaining = k - len(results)
+            if remaining == 0:
                 break
-            top = TopK(k - len(results))
-            for cand, d, freq in found:
-                if d == dist:
-                    top.push(cand, freq)
+            top = TopK(remaining)
+            for cand, freq in by_dist[dist]:
+                top.push(cand, freq)
             for cand, freq in top.results():
                 results.append((cand, freq, dist))
         return results

@@ -208,6 +208,21 @@ class SuggestTests(unittest.TestCase):
         # حذف هر یک از دو «ت» همان «کتاب» را می‌دهد
         self.assertEqual(e.suggest("کتتاب"), [("کتاب", 3)])
 
+    def test_skips_duplicate_and_self_trie_lookups(self):
+        e = make_engine([("کتاب", 3), ("کتتاب", 1)])
+        queried = []
+        orig_frequency = e.trie.frequency
+
+        def tracked_frequency(word):
+            queried.append(word)
+            return orig_frequency(word)
+
+        e.trie.frequency = tracked_frequency
+        self.assertEqual(e.suggest("کتتاب"), [("کتاب", 3)])
+        self.assertNotIn("", queried)
+        self.assertNotIn("کتتاب", queried)
+        self.assertEqual(len(queried), len(set(queried)))
+
     def test_respects_k(self):
         self.assertEqual(len(self.e.suggest("ساختد", 2)), 2)
 
@@ -457,6 +472,20 @@ class SuggestFuzzyTests(unittest.TestCase):
 
     def test_no_match(self):
         self.assertEqual(self.e.suggest_fuzzy("زززززز"), [])
+
+    def test_max_dist_zero_excludes_self(self):
+        self.assertEqual(self.e.suggest_fuzzy("ساخت", 5, max_dist=0), [])
+
+    def test_large_max_dist_orders_by_distance_then_frequency(self):
+        e = make_engine([("اب", 1), ("ابت", 5), ("ابتپ", 20), ("تست", 99)])
+        self.assertEqual(
+            e.suggest_fuzzy("اب", 4, max_dist=100),
+            [("ابت", 5, 1), ("ابتپ", 20, 2), ("تست", 99, 3)],
+        )
+
+    def test_fills_k_from_nearest_distances_only(self):
+        results = self.e.suggest_fuzzy("ساختمن", 2)
+        self.assertEqual(results, [("ساختمان", 10, 1), ("ساختم", 9, 1)])
 
     def test_invalid_arguments(self):
         with self.assertRaises(ValueError):
